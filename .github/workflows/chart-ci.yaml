@@ -36,3 +36,22 @@ jobs:
           helm template test ${{ matrix.chart.path }} \
             --values ${{ matrix.chart.path }}/ci/ci-values.yaml \
             --debug
+
+      - name: Helm Lint and Template Build (hardened values)
+        run: |
+          helm lint --strict ${{ matrix.chart.path }} \
+            --values ${{ matrix.chart.path }}/ci/hardened-values.yaml
+          helm template test ${{ matrix.chart.path }} \
+            --values ${{ matrix.chart.path }}/ci/hardened-values.yaml
+
+      - name: Invalid security values are rejected
+        run: |
+          set -uo pipefail
+          for values in ${{ matrix.chart.path }}/ci/invalid/*.yaml; do
+            if helm template test ${{ matrix.chart.path }} \
+              --values ${{ matrix.chart.path }}/ci/ci-values.yaml \
+              --values "$values" > /dev/null 2>&1; then
+              echo "$values: expected a render failure"
+              exit 1
+            fi
+          done

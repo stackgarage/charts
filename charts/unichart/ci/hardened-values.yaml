@@ -1,0 +1,62 @@
+---
+# All hardening settings enabled, app without NFS
+app:
+  name: hardened
+  image:
+    repository: "dummy/app"
+    tag: "latest"
+  security:
+    enabled: true
+    hostUsers: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 2001
+      runAsGroup: 2001
+    securityContext:
+      readOnlyRootFilesystem: true
+    scratchDirs:
+      - mountPath: /tmp
+        sizeLimit: 64Mi
+
+database:
+  enabled: true
+  port: 5432
+  image:
+    repository: "dummy/db"
+    tag: "latest"
+  volumeMounts:
+    - mountPath: /var/lib/postgresql/data
+      subPath: pgdata
+  security:
+    enabled: true
+    hostUsers: false
+    securityContext:
+      capabilities:
+        add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    scratchDirs:
+      - mountPath: /var/run/postgresql
+        sizeLimit: 16Mi
+
+persistence:
+  app:
+    enabled: false
+  database:
+    size: 1Gi
+    accessMode: ReadWriteOnce
+    storageClassName: standard
+    existingVolume:
+      handle: ""
+
+networkPolicy:
+  blockedEgressCIDRs: ["10.10.50.0/24"]
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 10.10.50.10/32
+      ports:
+        - protocol: TCP
+          port: 443
+  isolateDatabase: true
+
+ingress:
+  enabled: false

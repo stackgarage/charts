@@ -1,0 +1,5 @@
+# Security settings require enabled: true
+app:
+  security:
+    podSecurityContext:
+      runAsNonRoot: true
