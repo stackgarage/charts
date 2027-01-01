@@ -1,3 +1,7 @@
+{{- $app := dict "role" "app" "context" . }}
+{{- include "app.validateSecurity" $app }}
+{{- $scratchMounts := include "app.scratchMounts" $app }}
+{{- $scratchVolumes := include "app.scratchVolumes" $app }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +17,9 @@ spec:
       labels: {{ include "app.selectorLabels" (dict "role" "app" "context" .) | nindent 8 }}-deployment
     spec:
       # -- Deployment pods spec --
+      {{- with include "app.podSecurity" $app }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: {{ .Values.app.name }}
           # Decide image name (tag vs digest)
@@ -24,6 +31,9 @@ spec:
           {{- end }}
           image: "{{ $image }}"
           imagePullPolicy: {{ .Values.app.image.pullPolicy }}
+          {{- with include "app.containerSecurity" $app }}
+          {{- . | nindent 10 }}
+          {{- end }}
 
           # -- Container Ports --
           ports:
@@ -56,12 +66,18 @@ spec:
 
           # -- Volume mounts --
           {{- $vm := .Values.app.volumeMounts | default list }}
-          {{- if and .Values.persistence.app.enabled (gt (len $vm) 0) }}
+          {{- $appMounts := and .Values.persistence.app.enabled (gt (len $vm) 0) }}
+          {{- if or $appMounts $scratchMounts }}
           volumeMounts:
+            {{- if $appMounts }}
             {{- range $vm }}
             - name: app-storage
               mountPath: {{ .mountPath }}
               subPath: {{ .subPath }}
+            {{- end }}
+            {{- end }}
+            {{- with $scratchMounts }}
+            {{- . | trim | nindent 12 }}
             {{- end }}
           {{- end }}
 
@@ -91,18 +107,16 @@ spec:
           {{- end }}
 
       # -- PVC spec --
-      {{- if .Values.persistence.app.enabled }}
-      {{- if .Values.persistence.app.existingClaim }}
+      {{- if or .Values.persistence.app.enabled $scratchVolumes }}
       volumes:
+        {{- if .Values.persistence.app.enabled }}
         - name: app-storage
           persistentVolumeClaim:
-            claimName: {{ .Values.persistence.app.existingClaim }}
-      {{- else }}
-      volumes:
-        - name: app-storage
-          persistentVolumeClaim:
-            claimName: {{ include "app.appPersistenceName" . }}
-      {{- end }}
+            claimName: {{ .Values.persistence.app.existingClaim | default (include "app.appPersistenceName" .) }}
+        {{- end }}
+        {{- with $scratchVolumes }}
+        {{- . | trim | nindent 8 }}
+        {{- end }}
       {{- end }}
 
       ## -- Affinity spec --

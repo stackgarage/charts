@@ -43,6 +43,84 @@ app.kubernetes.io/role: {{ .role }}
 {{- end -}}
 {{- end }}
 
+{{/*
+Opt-in hardening (app.security / database.security). Arguments for the helpers below:
+(dict "role" "app"|"database" "context" .)
+
+"app.validateSecurity" rejects ignored or unsupported settings.
+*/}}
+{{- define "app.validateSecurity" -}}
+{{- $values := .context.Values -}}
+{{- $sec := (index $values .role).security | default dict -}}
+{{- if not $sec.enabled -}}
+  {{- if or (kindIs "bool" $sec.hostUsers) $sec.podSecurityContext $sec.securityContext $sec.scratchDirs -}}
+    {{- fail (printf "%s.security settings require %s.security.enabled=true" .role .role) -}}
+  {{- end -}}
+{{- else -}}
+  {{- if and (eq .role "database") (($values.database.securityContext).enabled) -}}
+    {{- fail "database.security and database.securityContext are mutually exclusive" -}}
+  {{- end -}}
+  {{- if and (eq .role "app") (kindIs "bool" $sec.hostUsers) (not $sec.hostUsers) -}}
+    {{- $p := $values.persistence.app | default dict -}}
+    {{- if and $p.enabled (not $p.existingClaim) (not $p.storageClassName) -}}
+      {{- fail "app.security.hostUsers=false is not supported on NFS volumes (no idmapped mounts)" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- range $sec.scratchDirs -}}
+    {{- if not (and .mountPath .sizeLimit) -}}
+      {{- fail "security.scratchDirs entries require mountPath and sizeLimit" -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/* Pod-level fields: baseline, with podSecurityContext merged on top */}}
+{{- define "app.podSecurity" -}}
+{{- $sec := (index .context.Values .role).security | default dict -}}
+{{- if $sec.enabled -}}
+automountServiceAccountToken: false
+{{- if kindIs "bool" $sec.hostUsers }}
+hostUsers: {{ $sec.hostUsers }}
+{{- end }}
+securityContext:
+  {{- $baseline := dict "seccompProfile" (dict "type" "RuntimeDefault") }}
+  {{- toYaml (mergeOverwrite $baseline (deepCopy ($sec.podSecurityContext | default dict))) | nindent 2 }}
+{{- end -}}
+{{- end }}
+
+{{/* Container-level securityContext: baseline, with securityContext merged on top */}}
+{{- define "app.containerSecurity" -}}
+{{- $sec := (index .context.Values .role).security | default dict -}}
+{{- if $sec.enabled -}}
+securityContext:
+  {{- $baseline := dict "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")) }}
+  {{- toYaml (mergeOverwrite $baseline (deepCopy ($sec.securityContext | default dict))) | nindent 2 }}
+{{- end -}}
+{{- end }}
+
+{{/* In-memory scratch directories */}}
+{{- define "app.scratchVolumes" -}}
+{{- $sec := (index .context.Values .role).security | default dict -}}
+{{- if $sec.enabled -}}
+{{- range $i, $dir := $sec.scratchDirs }}
+- name: scratch-{{ $i }}
+  emptyDir:
+    medium: Memory
+    sizeLimit: {{ $dir.sizeLimit }}
+{{- end }}
+{{- end -}}
+{{- end }}
+
+{{- define "app.scratchMounts" -}}
+{{- $sec := (index .context.Values .role).security | default dict -}}
+{{- if $sec.enabled -}}
+{{- range $i, $dir := $sec.scratchDirs }}
+- name: scratch-{{ $i }}
+  mountPath: {{ $dir.mountPath }}
+{{- end }}
+{{- end -}}
+{{- end }}
+
 {{/* Returns the db headless service name */}}
 {{- define "app.dbHeadlessServiceName" -}}
 {{ include "app.name" . }}-db-headless
