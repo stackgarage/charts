@@ -1,0 +1,47 @@
+{{- $np := .Values.networkPolicy | default dict }}
+{{- with $np.blockedEgressCIDRs }}
+# App and database pods: all egress except the blocked ranges
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "app.name" $ }}-egress
+  namespace: {{ $.Values.namespace | default $.Release.Namespace }}
+  labels: {{ include "app.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "app.name" $ }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml . | nindent 14 }}
+    {{- with $np.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- if and $np.isolateDatabase .Values.database.enabled }}
+---
+# Database pods: ingress from this release's app pods only
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "app.name" . }}-db-ingress
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels: {{ include "app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{ include "app.selectorLabels" (dict "role" "database" "context" .) | nindent 6 }}-statefulset
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{ include "app.selectorLabels" (dict "role" "app" "context" .) | nindent 14 }}-deployment
+      ports:
+        - protocol: TCP
+          port: {{ .Values.database.port }}
+{{- end }}

@@ -1,4 +1,6 @@
 {{- if .Values.database.enabled }}
+{{- $db := dict "role" "database" "context" . }}
+{{- include "app.validateSecurity" $db }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -13,6 +15,9 @@ spec:
     metadata:
       labels: {{ include "app.selectorLabels" (dict "role" "database" "context" .) | nindent 8 }}-statefulset
     spec:
+      {{- with include "app.podSecurity" $db }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: {{ include "app.database" . }}
           {{- $image := "" }}
@@ -23,6 +28,9 @@ spec:
           {{- end }}
           image: "{{ $image }}"
           imagePullPolicy: {{ .Values.database.image.pullPolicy }}
+          {{- with include "app.containerSecurity" $db }}
+          {{- . | nindent 10 }}
+          {{- end }}
           {{- if .Values.database.env }}
           env:
             {{- range .Values.database.env }}
@@ -36,6 +44,9 @@ spec:
               mountPath: {{ .mountPath }}
               subPath: {{ .subPath }}
             {{- end }}
+            {{- with include "app.scratchMounts" $db }}
+            {{- . | trim | nindent 12 }}
+            {{- end }}
           {{- if .Values.database.securityContext.enabled }}
           securityContext:
             runAsUser: {{ .Values.database.securityContext.runAsUser }}
@@ -46,6 +57,10 @@ spec:
       securityContext:
         fsGroup: {{ .Values.database.securityContext.fsGroup }}
         fsGroupChangePolicy: {{ .Values.database.securityContext.fsGroupChangePolicy }}
+      {{- end }}
+      {{- with include "app.scratchVolumes" $db }}
+      volumes:
+        {{- . | trim | nindent 8 }}
       {{- end }}
       {{- with .Values.database.affinity }}
       affinity:
