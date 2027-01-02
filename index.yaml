@@ -79,6 +79,18 @@ entries:
     version: 0.1.0
   unichart:
   - apiVersion: v2
+    created: "2027-01-02T00:01:10.674825719Z"
+    description: A generic Helm chart, supports stateful and statless applications
+      (single deployment each).
+    digest: f44aba2d9c2118d258467757ef7fae564b5990defdb0366e625a3d5243eff910
+    maintainers:
+    - name: TinyCloud Labs
+      url: https://github.com/tinycloud-labs
+    name: unichart
+    urls:
+    - https://github.com/tinycloud-labs/helm/releases/download/unichart-1.1.0/unichart-1.1.0.tgz
+    version: 1.1.0
+  - apiVersion: v2
     created: "2026-11-13T01:37:23.037441528Z"
     description: A generic Helm chart, supports stateful and statless applications
       (single deployment each).
@@ -274,4 +286,4 @@ entries:
     urls:
     - https://github.com/homecloud-labs/helm/releases/download/unichart-0.0.1/unichart-0.0.1.tgz
     version: 0.0.1
-generated: "2026-11-21T00:53:23.025833404Z"
+generated: "2027-01-02T00:01:10.674912461Z"
