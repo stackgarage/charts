@@ -14,6 +14,65 @@ It can provision deployment, statefulset + headless service for DB, storage with
 
 ---
 
+## Security hardening
+Opt-in per workload through `app.security` and `database.security`. `enabled: true` sets:
+
+- Pod: `seccompProfile: RuntimeDefault`, no service account token
+- Container: `allowPrivilegeEscalation: false`, all capabilities dropped
+
+Combine with one of the profiles below. `database.security` takes the same fields.
+
+#### Profile 1: non-root
+For images that support running as any user. Preferred for NFS-backed apps.
+```yaml
+app:
+  security:
+    enabled: true
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 2001     # one UID per app
+      runAsGroup: 2001
+    securityContext:
+      readOnlyRootFilesystem: true   # optional
+    scratchDirs:                     # in memory, never on the node disk
+      - mountPath: /tmp
+        sizeLimit: 64Mi
+```
+
+#### Profile 2: starts as root, then drops
+For entrypoints that fix file ownership, then switch user. Keep only the capabilities the image needs.
+```yaml
+app:
+  security:
+    enabled: true
+    securityContext:
+      capabilities:
+        add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+```
+
+#### Profile 3: root inside a user namespace
+Profile 2 plus `hostUsers: false`: root in the container is an unprivileged user on the node. For databases on block storage and apps without volumes. Not supported on NFS volumes. The chart rejects it for `persistence.app.nfs`; `existingClaim` and `storageClassName` are not checked.
+```yaml
+database:
+  security:
+    enabled: true
+    hostUsers: false
+    securityContext:
+      capabilities:
+        add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+```
+
+#### Network policies
+Independent of the `security` blocks:
+```yaml
+networkPolicy:
+  blockedEgressCIDRs: ["10.10.50.0/24"]   # blocked for app and database pods
+  isolateDatabase: true                   # only this release's app pods reach the database
+```
+NFS volumes are mounted by the node, so blocking the NAS range doesn't affect them. Use `extraEgress` for exceptions inside a blocked range.
+
+---
+
 ## Persistent Storage
 Notes about rebinding existing block storage disks for statefulsets. This is a summary of the work completed to support rebinding Proxmox disks on cluster rebuilds.
 

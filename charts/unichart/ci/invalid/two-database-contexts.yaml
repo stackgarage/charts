@@ -1,0 +1,4 @@
+# Conflicts with database.securityContext in ci-values.yaml
+database:
+  security:
+    enabled: true

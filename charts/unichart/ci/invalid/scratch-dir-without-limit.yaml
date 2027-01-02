@@ -1,0 +1,6 @@
+# sizeLimit is required
+app:
+  security:
+    enabled: true
+    scratchDirs:
+      - mountPath: /tmp

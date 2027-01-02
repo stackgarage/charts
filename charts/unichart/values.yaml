@@ -95,6 +95,25 @@ app:
     timeoutSeconds: 10
     failureThreshold: 3
 
+  #  -- Opt-in pod/container hardening. `enabled: true` sets:
+  #    pod:       seccompProfile RuntimeDefault, no service account token
+  #    container: allowPrivilegeEscalation false, all capabilities dropped
+  #  Profiles: see "Security hardening" in the README.
+  security:
+    enabled: false
+    #  -- false = user namespace: root in the container is an unprivileged user on the node.
+    #  Not supported on NFS volumes. ~ = cluster default (true).
+    hostUsers: ~
+    #  -- Merged over the pod baseline, e.g. {runAsNonRoot: true, runAsUser: 2001, runAsGroup: 2001}
+    podSecurityContext: {}
+    #  -- Merged over the container baseline, e.g. {readOnlyRootFilesystem: true}
+    #  or {capabilities: {add: [CHOWN, SETUID, SETGID]}}
+    securityContext: {}
+    #  -- Writable in-memory directories for readOnlyRootFilesystem. Count towards the memory limit.
+    #  - mountPath: /tmp
+    #    sizeLimit: 64Mi
+    scratchDirs: []
+
 #
 ## ------------ StatefulSet Specifications ------------ ##
 #
@@ -137,6 +156,25 @@ database:
     runAsNonRoot: false
     fsGroup: ~
     fsGroupChangePolicy: ~
+
+  #  -- Opt-in pod/container hardening. `enabled: true` sets:
+  #    pod:       seccompProfile RuntimeDefault, no service account token
+  #    container: allowPrivilegeEscalation false, all capabilities dropped
+  #  Mutually exclusive with `database.securityContext` above.
+  security:
+    enabled: false
+    #  -- false = user namespace: root in the container is an unprivileged user on the node.
+    #  Not supported on NFS volumes. ~ = cluster default (true).
+    hostUsers: ~
+    #  -- Merged over the pod baseline, e.g. {runAsNonRoot: true, runAsUser: 2001, runAsGroup: 2001}
+    podSecurityContext: {}
+    #  -- Merged over the container baseline, e.g. {readOnlyRootFilesystem: true}
+    #  or {capabilities: {add: [CHOWN, SETUID, SETGID]}}
+    securityContext: {}
+    #  -- Writable in-memory directories for readOnlyRootFilesystem. Count towards the memory limit.
+    #  - mountPath: /tmp
+    #    sizeLimit: 64Mi
+    scratchDirs: []
 
   #  -- DB pod replicas
   replicas: 1
@@ -183,6 +221,20 @@ persistence:
 
     #  -- Path in the NFS share e.g. /mnt/nfs/unichart
     # path: ""
+
+#
+## ------------ Network Policy Specifications ------------ ##
+#
+networkPolicy:
+  #  -- IPv4 ranges blocked for the app and database pods, e.g. ["10.10.50.0/24"].
+  #  Empty = no egress policy.
+  blockedEgressCIDRs: []
+
+  #  -- Raw NetworkPolicy egress rules, for exceptions inside a blocked range.
+  extraEgress: []
+
+  #  -- Restrict database ingress to this release's app pods, on `database.port`.
+  isolateDatabase: false
 
 #
 ## ------------ Ingress Specifications ------------ ##

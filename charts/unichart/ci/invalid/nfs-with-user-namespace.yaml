@@ -1,0 +1,5 @@
+# User namespaces are not supported on NFS volumes
+app:
+  security:
+    enabled: true
+    hostUsers: false
